@@ -1,7 +1,9 @@
 # Device definitions
 
 What the telegrams of eBUS devices mean, one file per device type, one folder
-per manufacturer. The format is described in `ebus-decode` (crate docs).
+per manufacturer. How decoding works and how to write and test definitions:
+[FORMAT.md](FORMAT.md); the format reference is in the `ebus-decode` crate docs
+of the [openebus repository](https://github.com/bseibold/openebus).
 
 - `categories.toml`: display categories used by the files below
 - `standard/ebus.toml`: standard messages of the eBUS application layer
