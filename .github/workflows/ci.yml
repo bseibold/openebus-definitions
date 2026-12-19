@@ -1,4 +1,4 @@
-# Every push and pull request: the device files build into valid definition
+# Every push to main and every pull request: the device files build into valid definition
 # images (the format the adapters download) and no device type has two
 # values under one name. The tool is the `openebus` command of the openebus
 # repository at the commit in `openebus-ref`, so a check here gives the same
@@ -7,6 +7,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
