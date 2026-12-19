@@ -1,0 +1,35 @@
+# Every push and pull request: the device files build into valid definition
+# images (the format the adapters download) and no device type has two
+# values under one name. The tool is the `openebus` command of the openebus
+# repository at the commit in `openebus-ref`, so a check here gives the same
+# result as the release build.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the definitions
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: openebus tool
+        id: tool
+        run: echo "ref=$(tr -d '[:space:]' < openebus-ref)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/openebus
+          key: openebus-cli-${{ steps.tool.outputs.ref }}
+      - name: Install openebus
+        run: |
+          command -v openebus >/dev/null || cargo install --locked \
+            --git https://github.com/bseibold/openebus --rev "${{ steps.tool.outputs.ref }}" openebus-cli
+      - name: Check
+        run: openebus definitions check
+      - name: Build (unsigned)
+        run: openebus definitions build --out-dir out/v1 | tail -1

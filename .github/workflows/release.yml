@@ -1,0 +1,73 @@
+# A tag v<YYYY>.<MM>.<DD>[.<n>] releases the definitions (RELEASING.md):
+# every device file is checked and built, signed with the definitions key
+# defs-1 (secret DEFINITIONS_KEY of the environment `release`), each
+# signature is checked against keys/*.pub.pem, and
+# openebus-definitions-<version>.tar.gz (v1/<maker>/<type>.oedf,
+# v1/index.json) is published with SHA256SUMS. The update server of the
+# openebus repository serves it after its next daily run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Sign and publish
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version
+        id: version
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]] \
+            || { echo "tag $GITHUB_REF_NAME: expected v<YYYY>.<MM>.<DD>[.<n>]" >&2; exit 1; }
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "ref=$(tr -d '[:space:]' < openebus-ref)" >> "$GITHUB_OUTPUT"
+      - name: Install openebus
+        run: |
+          cargo install --locked \
+            --git https://github.com/bseibold/openebus --rev "${{ steps.version.outputs.ref }}" openebus-cli
+      - name: Check
+        run: openebus definitions check
+      - name: Build, signed
+        env:
+          DEFINITIONS_KEY: ${{ secrets.DEFINITIONS_KEY }}
+        run: |
+          [[ -n $DEFINITIONS_KEY ]] || { echo "secret DEFINITIONS_KEY is not set" >&2; exit 1; }
+          # the key goes through a pipe, never into a file
+          openebus definitions build --key <(printf '%s\n' "$DEFINITIONS_KEY") --out-dir out/v1 | tail -1
+      - name: Signatures
+        run: |
+          shopt -s nullglob
+          trust=()
+          for pub in keys/*.pub.pem; do
+            [[ $(basename "$pub") != test.pub.pem ]] || { echo "the test key in keys/" >&2; exit 1; }
+            trust+=(--trust "$pub")
+          done
+          [[ ${#trust[@]} -gt 0 ]] || { echo "no public definitions keys in keys/" >&2; exit 1; }
+          for file in out/v1/*/*.oedf; do
+            openebus definitions verify "${trust[@]}" "$file" >/dev/null \
+              || { echo "$file is not signed by a definitions key" >&2; exit 1; }
+          done
+          echo "$(ls out/v1/*/*.oedf | wc -l) files signed by a definitions key"
+      - name: Package
+        run: |
+          archive=openebus-definitions-${{ steps.version.outputs.version }}.tar.gz
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+            --mtime="@$(git show -s --format=%ct HEAD)" -czf "$archive" -C out v1
+          sha256sum "$archive" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          types=$(jq '.types | length' out/v1/index.json)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "Device definitions ${{ steps.version.outputs.version }}" \
+            --notes "Device definitions ${{ steps.version.outputs.version }}: $types device types, signed with the definitions key. The openebus update server serves them to adapters on every channel." \
+            openebus-definitions-*.tar.gz SHA256SUMS

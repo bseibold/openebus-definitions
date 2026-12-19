@@ -10,6 +10,12 @@ of the [openebus repository](https://github.com/bseibold/openebus).
   specification, independent of the manufacturer
 - `wolf/`: Wolf devices; register reads `50 22 cc <register>`
 
+The adapters download device files as signed definition images from the
+openebus update server; this repository releases them on its own, independent
+of the firmware ([RELEASING.md](RELEASING.md)). `openebus definitions check`
+(the `openebus` tool of the openebus repository) checks every file, as CI
+does.
+
 An installation file binds device types to bus addresses and includes the
 general files:
 

@@ -5,8 +5,9 @@ knowledge on the host, in TOML files read by `ebus-decode` and used by
 `openebus-daemon`. This guide explains how the files fit together and how to
 add or improve definitions. The full format reference is the crate
 documentation at the top of `ebus-decode/src/lib.rs` in the
-[openebus repository](https://github.com/bseibold/openebus), which includes this
-library as the submodule `definitions/`.
+[openebus repository](https://github.com/bseibold/openebus). The adapters
+download the device files from the openebus update server as signed
+definition images, released from this repository ([RELEASING.md](RELEASING.md)).
 
 ## Files
 
@@ -27,7 +28,7 @@ flowchart TB
     inst -- "51 = wolf/mm" --> mm
 ```
 
-- The **device library** (this repository, `definitions/` in openebus) has one file
+- The **device library** (this repository) has one file
   per device type, one folder per manufacturer, plus files that apply to all
   installations: `categories.toml` (display groups) and `standard/ebus.toml`
   (standard eBUS messages). See [README.md](README.md)
@@ -157,7 +158,15 @@ files, so each device file can add its entries.
 openebus-daemon decode "3008502203cc0c00 / 025300"   # one telegram, as the monitor prints it
 openebus-daemon check-config                        # all files load, no conflicts
 openebus-daemon monitor                             # live, with decoded values
-cargo test -p ebus-decode                           # the library's own tests
+openebus definitions check                          # every device file builds, no name twice
+```
+
+To try a changed device file on an adapter, build it and upload it (an
+uploaded file needs no signature):
+
+```sh
+openebus definitions build --out-dir out wolf/cha
+curl --data-binary @out/wolf/cha.oedf http://<adapter>/api/definitions
 ```
 
 After changing a definition, restart the daemon. With raw telegrams stored in
